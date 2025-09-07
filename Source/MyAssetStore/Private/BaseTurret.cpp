@@ -10,6 +10,13 @@ ABaseTurret::ABaseTurret()
 {
  	// Set this actor to call Tick() every frame.  You can turn this off to improve performance if you don't need it.
 	PrimaryActorTick.bCanEverTick = true;
+
+	BaseMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("BaseMesh"));
+	RootComponent = BaseMesh;
+	BaseMesh->SetCollisionProfileName(TEXT("BlockAll"));
+	BaseMesh->SetGenerateOverlapEvents(false);
+
+
 	TurretMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("TurretMesh"));
 	TurretMesh->SetupAttachment(RootComponent);
 	TurretMesh->SetCollisionProfileName(TEXT("BlockAll"));
@@ -78,8 +85,10 @@ void ABaseTurret::StartTracking(AActor* newTarget)
 void ABaseTurret::StopTracking()
 {
 	GetWorld()->GetTimerManager().ClearTimer(TrackingTimerHandle);
+	if(bIsFiring)
+		StopFiring();
 	SetTurretState(ETurretState::Idle);
-	RotateTurret(GetActorForwardVector());
+	ResetTurretRotation(); //Precisa melhorar isso depois
 	TargetActor = nullptr;
 }
 
@@ -90,7 +99,21 @@ void ABaseTurret::StartIdle()
 
 void ABaseTurret::StartFiring()
 {
-	SetTurretState(ETurretState::Firing);
+	if (bIsFiring)
+		return;
+	bIsFiring = true;
+    // Implement firing logic here (e.g., spawn projectiles, play effects)
+	// Inicia "corrotina" (executa Fire a cada 1/fireRate segundos)
+	GetWorld()->GetTimerManager().SetTimer(FiringTimerHandle, [this]()
+		{
+			DispairTurret();
+		}, fireRate, true);
+}
+
+void ABaseTurret::StopFiring()
+{
+	GetWorld()->GetTimerManager().ClearTimer(FiringTimerHandle);
+	bIsFiring = false;
 }
 
 void ABaseTurret::SetupTurretTarget(AActor* newTarget)
@@ -112,6 +135,32 @@ void ABaseTurret::RotateTurretToTarget(FVector TargetLocation)
 	}
 
 	RotateTurret(TargetLocation);
+	if (CanFire())
+	{
+		UE_LOG(LogTemp, Warning, TEXT("Can Fire!"));
+		StartFiring();
+	}
+	else
+	{
+		UE_LOG(LogTemp, Warning, TEXT("Can't Fire!"));
+		if (GetWorld()->GetTimerManager().IsTimerActive(FiringTimerHandle))
+		{
+			UE_LOG(LogTemp, Warning, TEXT("Stop Fire!"));
+			StopFiring();
+		}
+	}
+}
+
+void ABaseTurret::ResetTurretRotation()
+{
+	RotateTurret(FVector::ZeroVector); // Reseta a rotação
+}
+
+
+void ABaseTurret::DispairTurret_Implementation()
+{
+	UE_LOG(LogTemp, Warning, TEXT("Firing at target!"));
+	// Implement firing logic here (e.g., spawn projectiles, play effects)
 }
 void ABaseTurret::RotateTurret(FVector Direction)
 {
